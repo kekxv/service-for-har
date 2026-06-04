@@ -72,28 +72,37 @@ export function renderRequestDetailsPage(
     <title>Request Details - ${escapeHtml(method)} ${escapeHtml(reqPath)}</title>
     <style>
         :root {
-            --bg-color: #f8f9fa; --panel-bg: #ffffff; --text-color: #212529; --border-color: #dee2e6;
-            --primary: #007bff; --danger: #dc3545; --success: #28a745; --warning: #ffc107; --light-gray: #6c757d;
+            --bg-color: #f0f2f5; --panel-bg: #ffffff; --text-color: #1a1a2e; --text-secondary: #6b7280;
+            --border-color: #e5e7eb;
+            --primary: #3b82f6; --primary-hover: #2563eb;
+            --danger: #ef4444; --success: #10b981; --warning: #f59e0b; --light-gray: #9ca3af;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+            --shadow-md: 0 4px 6px rgba(0,0,0,0.04), 0 2px 4px rgba(0,0,0,0.03);
+            --radius-sm: 6px; --radius-md: 10px; --radius-lg: 12px;
             --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             --font-mono: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
         }
-        body { font-family: var(--font-sans); background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 20px; }
+        body { font-family: var(--font-sans); background: linear-gradient(135deg, #f0f2f5 0%, #e8ecf1 100%); color: var(--text-color); margin: 0; padding: 20px; min-height: 100vh; }
         .container { max-width: 1200px; margin: 0 auto; }
-        h1 { color: #343a40; margin-bottom: 1rem; font-size: 1.5rem; word-break: break-all; }
-        .back-link { display: inline-block; margin-bottom: 1rem; color: var(--primary); text-decoration: none; }
-        .back-link:hover { text-decoration: underline; }
-        .request-card { background: var(--panel-bg); border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); padding: 20px; margin-bottom: 20px; }
-        h2 { margin-top: 0; font-size: 1.2rem; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
-        h3 { font-size: 1rem; margin: 15px 0 10px; }
-        .header-list, .param-list, .post-data { background: #f1f3f5; border-radius: 4px; padding: 10px; font-family: var(--font-mono); font-size: 0.9em; max-height: 300px; overflow-y: auto; }
-        .post-data { white-space: pre-wrap; word-break: break-all; }
-        .media-content { max-width: 100%; max-height: 500px; border: 1px solid var(--border-color); border-radius: 4px; margin-top: 10px; }
+        h1 { color: var(--text-color); margin-bottom: 1rem; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+        .back-link { display: inline-flex; align-items: center; gap: 0.3rem; margin-bottom: 1.25rem; color: var(--primary); text-decoration: none; font-weight: 500; font-size: 0.9em; padding: 0.4rem 0.7rem; border-radius: var(--radius-sm); transition: background-color 0.15s ease; }
+        .back-link:hover { text-decoration: none; background-color: rgba(59,130,246,0.08); }
+        .request-card { background: var(--panel-bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: 24px; margin-bottom: 20px; border: 1px solid var(--border-color); transition: box-shadow 0.2s ease; }
+        .request-card:hover { box-shadow: var(--shadow-sm), 0 0 0 1px rgba(59,130,246,0.15); }
+        h2 { margin-top: 0; font-size: 1.15rem; font-weight: 600; border-bottom: 2px solid var(--border-color); padding-bottom: 12px; color: var(--text-color); }
+        h3 { font-size: 0.95rem; font-weight: 600; margin: 18px 0 8px; color: var(--text-secondary); }
+        h4 { font-size: 0.875rem; font-weight: 600; margin: 12px 0 6px; color: var(--text-secondary); }
+        .header-list, .param-list, .post-data { background: #f8f9fa; border-radius: var(--radius-sm); padding: 12px; font-family: var(--font-mono); font-size: 0.85em; max-height: 300px; overflow-y: auto; border: 1px solid var(--border-color); }
+        .post-data { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .media-content { max-width: 100%; max-height: 500px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); margin-top: 10px; }
         .empty { color: var(--light-gray); font-style: italic; }
-        .simulate-btn { background-color: var(--success); color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 0.9em; margin-top: 15px; }
-        .simulate-btn:disabled { background-color: #6c757d; cursor: not-allowed; }
-        .response-container { margin-top: 15px; padding: 10px; background: #f1f3f5; border-radius: 4px; display: none; }
-        .response-content { font-family: var(--font-mono); font-size: 0.9em; white-space: pre-wrap; word-break: break-all; max-height: 400px; overflow-y: auto; }
-        .content-type-badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; font-weight: bold; margin-left: 10px; background-color: #e9ecef; color: #495057; }
+        .simulate-btn { background: linear-gradient(135deg, var(--success), #059669); color: white; border: none; padding: 10px 20px; border-radius: var(--radius-sm); cursor: pointer; font-size: 0.875em; font-weight: 600; margin-top: 18px; transition: filter 0.15s ease, transform 0.1s ease; }
+        .simulate-btn:hover { filter: brightness(0.92); }
+        .simulate-btn:disabled { background: var(--light-gray); cursor: not-allowed; filter: none; }
+        .response-container { margin-top: 18px; padding: 14px; background: #f8f9fa; border-radius: var(--radius-sm); display: none; border: 1px solid var(--border-color); }
+        .response-content { font-family: var(--font-mono); font-size: 0.85em; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; overflow-y: auto; }
+        .content-type-badge { display: inline-block; padding: 3px 8px; border-radius: 9999px; font-size: 0.75em; font-weight: 600; margin-left: 10px; background: linear-gradient(135deg, #f3f4f6, #e5e7eb); color: var(--text-secondary); border: 1px solid #e5e7eb; }
+        .request-url { font-family: var(--font-mono); font-size: 0.85em; color: var(--text-secondary); background: #f8f9fa; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); overflow-wrap: anywhere; margin-top: 6px; }
     </style>
 </head>
 <body>
@@ -179,7 +188,7 @@ function renderRequestCard(item: RequestDetailItem): string {
     return `
         <div class="request-card">
             <h2>Request #${item.index + 1} (Response Status: ${item.responseStatus})</h2>
-            <div><strong>URL:</strong> ${escapeHtml(item.request.url)}</div>
+            <div class="request-url"><strong>URL:</strong> ${escapeHtml(item.request.url)}</div>
             <h3>Headers</h3>
             <div class="header-list">${item.request.headers.map(h => `<div><strong>${escapeHtml(h.name)}:</strong> ${escapeHtml(h.value)}</div>`).join('') || '<div class="empty">No headers</div>'}</div>
 

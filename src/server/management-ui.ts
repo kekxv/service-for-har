@@ -73,108 +73,152 @@ function renderFileList(fileList: ManagementUIViewModel['files']): string {
 
 function renderEndpointList(endpointList: ManagementUIViewModel['endpoints']): string {
     if (endpointList.length === 0) return '<li class="empty-state">No endpoints loaded.</li>';
-    return endpointList.map(ep => `
-        <li class="endpoint-item" data-search-term="${ep.method.toLowerCase()} ${ep.path.toLowerCase()}">
-            <span class="method-badge method-${ep.method.toLowerCase()}">${ep.method}</span>
-            ${ep.method === 'GET'
-                ? `<a href="${ep.path}" target="_blank" class="endpoint-path" title="${ep.path}">${ep.path}</a>`
-                : `<span class="endpoint-path" title="${ep.path}">${ep.path}</span>`
-            }
+    return endpointList.map(ep => {
+        const path = ep.path;
+        const escapedPath = escapeHtml(path);
+        const isDataUrl = /^data:/i.test(path);
+        // data: URLs need JS blob conversion; mark them for the click handler
+        const isUnsafe = /^(?:javascript:|file:|vbscript:)/i.test(path);
+        const pathHtml = ep.method === 'GET' && !isUnsafe
+            ? `<a href="${escapedPath}" target="_blank" class="endpoint-path${isDataUrl ? ' data-url-link' : ''}" data-blob-url="${isDataUrl ? '1' : ''}" title="${escapedPath}">${escapedPath}</a>`
+            : `<span class="endpoint-path" title="${escapedPath}">${escapedPath}</span>`;
+
+        return `
+        <li class="endpoint-item" data-search-term="${escapeHtml(ep.method.toLowerCase() + ' ' + path.toLowerCase())}">
+            <span class="method-badge method-${escapeHtml(ep.method.toLowerCase())}">${escapeHtml(ep.method)}</span>
+            ${pathHtml}
             <span class="count-badge" title="This endpoint has ${ep.count} possible responses. Currently serving index ${ep.currentIndex}.">
                 ${ep.currentIndex + 1} / ${ep.count}
             </span>
-            <button class="view-details-btn" data-method="${ep.method}" data-path="${ep.path}" title="View request details">Details</button>
-        </li>
-    `).join('');
+            <button class="view-details-btn" data-method="${escapeHtml(ep.method)}" data-path="${path}" title="View request details">Details</button>
+        </li>`;
+    }).join('');
 }
 
 const STYLES = `
     :root {
-        --bg-color: #f8f9fa; --panel-bg: #ffffff; --text-color: #212529; --border-color: #dee2e6;
-        --primary: #007bff; --danger: #dc3545; --success: #28a745; --warning: #ffc107; --light-gray: #6c757d;
+        --bg-color: #f0f2f5; --panel-bg: #ffffff; --text-color: #1a1a2e; --text-secondary: #6b7280;
+        --border-color: #e5e7eb; --primary: #3b82f6; --primary-hover: #2563eb;
+        --danger: #ef4444; --success: #10b981; --warning: #f59e0b; --light-gray: #9ca3af;
+        --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+        --shadow-md: 0 4px 6px rgba(0,0,0,0.04), 0 2px 4px rgba(0,0,0,0.03);
+        --shadow-lg: 0 10px 25px rgba(0,0,0,0.06), 0 4px 10px rgba(0,0,0,0.04);
+        --radius-sm: 6px; --radius-md: 10px; --radius-lg: 12px;
         --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         --font-mono: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     }
-    html, body { height: 100%; margin: 0; overflow: auto; font-family: var(--font-sans); background-color: var(--bg-color); color: var(--text-color); }
-    body { box-sizing: border-box; padding-bottom: 3em;}
+    html, body { height: 100%; margin: 0; font-family: var(--font-sans); background-color: var(--bg-color); color: var(--text-color); }
+    body { box-sizing: border-box; padding-bottom: 3em; background: linear-gradient(135deg, #f0f2f5 0%, #e8ecf1 100%); }
     .container {
-        max-width: 1400px;
+        max-width: 1500px;
         height: 100%;
         margin: 0 auto;
         padding: 2rem;
         box-sizing: border-box;
         display: grid;
         grid-template-rows: auto 1fr;
-        grid-template-columns: 400px 1fr;
-        gap: 2rem;
+        grid-template-columns: 380px 1fr;
+        gap: 1.5rem;
     }
-    h1 { grid-column: 1 / -1; margin: 0 0 0.5rem 0; color: #343a40; }
-    .sidebar { grid-row: 2 / 3; grid-column: 1 / 2; display: flex; flex-direction: column; gap: 2rem; min-height: 0; }
-    .main-content { grid-row: 2 / 3; grid-column: 2 / 3; min-height: 0; }
-    .panel { background: var(--panel-bg); padding: 1.5rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; }
-    h2 { border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; margin-top: 0; margin-bottom: 1rem; font-size: 1.25rem; }
+    h1 { grid-column: 1 / -1; margin: 0 0 1rem 0; color: var(--text-color); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.025em; }
+    .sidebar { grid-row: 2 / 3; grid-column: 1 / 2; display: flex; flex-direction: column; gap: 1.5rem; min-height: 0; }
+    .main-content { grid-row: 2 / 3; grid-column: 2 / 3; min-width: 0; min-height: 0; }
+    .panel { background: var(--panel-bg); padding: 1.5rem; border-radius: var(--radius-lg); box-shadow: var(--shadow-md); display: flex; flex-direction: column; border: 1px solid var(--border-color); min-width: 0; }
+    h2 { border-bottom: 2px solid var(--border-color); padding-bottom: 0.75rem; margin-top: 0; margin-bottom: 1rem; font-size: 1.15rem; font-weight: 600; color: var(--text-color); }
     ul { list-style: none; padding: 0; margin: 0; }
     .file-list { overflow-y: auto; }
     .file-list li, .endpoint-item {
-        display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem;
-        border: 1px solid #e9ecef; border-radius: 5px; margin-bottom: 0.5rem; background-color: #fdfdfd;
+        display: flex; align-items: center; padding: 0.7rem 0.9rem;
+        border: 1px solid var(--border-color); border-radius: var(--radius-sm); margin-bottom: 0.4rem;
+        background-color: #fafbfc; transition: box-shadow 0.2s ease, transform 0.2s ease, background-color 0.15s ease;
     }
-    .file-list li:hover { background-color: #f1f3f5; }
+    .file-list li:hover, .endpoint-item:hover { background-color: #f0f4ff; box-shadow: 0 2px 8px rgba(59,130,246,0.1); transform: translateY(-1px); }
     .file-name {
-        font-family: var(--font-mono); font-size: 0.9em; flex-grow: 1;
+        font-family: var(--font-mono); font-size: 0.875em; flex-grow: 1;
         min-width: 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        color: var(--text-color);
     }
-    .readonly { color: var(--light-gray); font-style: italic; font-size: 0.85em; }
+    .readonly { color: var(--light-gray); font-style: italic; font-size: 0.8em; margin-left: 0.5rem; }
     .empty-state { text-align: center; color: var(--light-gray); padding: 2rem; font-style: italic; }
     .upload-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    input[type="file"] { flex-grow: 1; border: 1px solid var(--border-color); border-radius: 4px; }
-    input[type="file"]::file-selector-button { background-color: #e9ecef; border: none; padding: 0.5rem 0.75rem; border-right: 1px solid var(--border-color); cursor: pointer; }
+    input[type="file"] { flex-grow: 1; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); padding: 0.4rem; background: #fafbfc; }
+    input[type="file"]::file-selector-button { background-color: var(--primary); color: white; border: none; padding: 0.45rem 0.85rem; border-radius: var(--radius-sm); cursor: pointer; font-weight: 500; font-size: 0.85em; transition: background-color 0.15s ease; }
+    input[type="file"]::file-selector-button:hover { background-color: var(--primary-hover); }
     button, .btn {
-        border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; transition: filter 0.2s; font-weight: 500;
-        display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+        border: none; padding: 0.5rem 1rem; border-radius: var(--radius-sm); cursor: pointer;
+        transition: background-color 0.15s ease, filter 0.15s ease, transform 0.1s ease; font-weight: 500; font-size: 0.875em;
+        display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
     }
-    button:hover, .btn:hover { filter: brightness(0.9); }
+    button:hover, .btn:hover { filter: brightness(0.92); }
+    button:active { transform: scale(0.97); }
     .btn-primary { background-color: var(--primary); color: white; }
     .btn-success { background-color: var(--success); color: white; }
-    .btn-warning { background-color: var(--warning); color: #212529; }
-    button.delete { background-color: transparent; color: var(--danger); font-size: 1.2rem; padding: 0.25rem; }
-    .server-actions form { display: block; margin-bottom: 0.75rem; }
-    .server-actions .btn { width: 100%; }
-    .status-bar { font-size: 0.85em; color: var(--light-gray); margin-top: auto; padding-top: 1rem; text-align: center; }
-    #endpoint-search { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border-color); border-radius: 5px; margin-bottom: 1rem; font-size: 1em; box-sizing: border-box; }
-    .endpoint-list-container { height: 100%; }
-    .endpoint-list { flex-grow: 1; overflow-y: auto; padding-right: 10px; }
-    .endpoint-item { gap: 1rem; }
+    .btn-warning { background-color: var(--warning); color: #1a1a2e; }
+    button.delete { background-color: transparent; color: var(--danger); font-size: 1.1rem; padding: 0.25rem; border-radius: 50%; }
+    button.delete:hover { background-color: rgba(239,68,68,0.1); }
+    .server-actions form { display: block; margin-bottom: 0.6rem; }
+    .server-actions .btn { width: 100%; padding: 0.65rem 1rem; font-size: 0.9em; border-radius: var(--radius-sm); }
+    .status-bar { font-size: 0.8em; color: var(--text-secondary); margin-top: auto; padding-top: 1rem; text-align: center; background: #f8f9fa; border-radius: var(--radius-sm); padding: 0.75rem; }
+    #endpoint-search {
+        width: 100%; padding: 0.6rem 0.75rem 0.6rem 2.5rem;
+        border: 1.5px solid var(--border-color); border-radius: var(--radius-md);
+        margin-bottom: 1rem; font-size: 0.9em; box-sizing: border-box;
+        background-color: #fafbfc;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%239ca3af' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10z'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: 0.75rem center;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    #endpoint-search:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.15); background-color: #fff; }
+    .endpoint-list-container { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+    .endpoint-list-container > h2 { flex-shrink: 0; }
+    .endpoint-list { flex-grow: 1; overflow-y: auto; overflow-x: hidden; padding-right: 6px; }
+    .endpoint-list::-webkit-scrollbar { width: 6px; }
+    .endpoint-list::-webkit-scrollbar-track { background: transparent; }
+    .endpoint-list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+    .endpoint-list::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+    .endpoint-item { gap: 0.75rem; min-width: 0; overflow: hidden; }
     .endpoint-path {
-        flex-grow: 1; font-family: var(--font-mono); color: #343a40;
+        display: block; flex: 1 1 0%; font-family: var(--font-mono); color: var(--text-secondary);
         min-width: 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        font-size: 0.875em;
+        line-height: 1.5;
     }
-    a.endpoint-path { color: var(--primary); text-decoration: none; }
+    a.endpoint-path { color: var(--primary); text-decoration: none; font-weight: 500; }
     a.endpoint-path:hover { text-decoration: underline; }
-    .method-badge { font-weight: bold; color: white; padding: 0.2em 0.6em; border-radius: 4px; font-size: 0.8em; text-align: center; min-width: 60px; flex-shrink: 0; }
-    .method-get { background-color: #007bff; } .method-post { background-color: #28a745; } .method-put { background-color: #ffc107; }
-    .method-delete { background-color: #dc3545; } .method-patch { background-color: #17a2b8; } .method-options, .method-head { background-color: #6f42c1; }
-    .count-badge { background-color: #e9ecef; color: var(--light-gray); padding: 0.2em 0.6em; border-radius: 10px; font-size: 0.8em; font-family: var(--font-mono); }
+    .method-badge {
+        font-weight: 700; color: white; padding: 0.25em 0.55em; border-radius: 4px;
+        font-size: 0.75em; text-align: center; min-width: 60px; flex-shrink: 0;
+        letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .method-get { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+    .method-post { background: linear-gradient(135deg, #10b981, #059669); }
+    .method-put { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .method-delete { background: linear-gradient(135deg, #ef4444, #dc2626); }
+    .method-patch { background: linear-gradient(135deg, #06b6d4, #0891b2); }
+    .method-options, .method-head { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+    .method-connect { background: linear-gradient(135deg, #475569, #334155); }
+    .count-badge {
+        background: linear-gradient(135deg, #f3f4f6, #e5e7eb); color: var(--text-secondary);
+        padding: 0.25em 0.55em; border-radius: 9999px; font-size: 0.75em;
+        font-family: var(--font-mono); flex-shrink: 0; font-weight: 500;
+        border: 1px solid #e5e7eb;
+    }
     .view-details-btn {
-        background-color: var(--primary);
-        color: white;
-        border: none;
-        padding: 0.3em 0.6em;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 0.8em;
-        transition: filter 0.2s;
-        flex-shrink: 0;
+        background: transparent; color: var(--primary);
+        border: 1.5px solid var(--primary);
+        padding: 0.3em 0.65em; border-radius: var(--radius-sm);
+        cursor: pointer; font-size: 0.75em; font-weight: 600;
+        transition: background-color 0.15s ease, color 0.15s ease;
+        flex-shrink: 0; white-space: nowrap;
     }
-    .view-details-btn:hover {
-        filter: brightness(0.9);
-    }
+    .view-details-btn:hover { background-color: var(--primary); color: white; filter: none; }
 `;
 
 const SCRIPTS = `
@@ -195,8 +239,58 @@ const SCRIPTS = `
             });
         }
 
+        /** Convert a data: URL to a Blob URL and open it in a new tab. */
+        function openDataUrlInNewTab(dataUrl) {
+            try {
+                // Parse data URL: data:[<mediatype>][;base64],<data>
+                const commaIdx = dataUrl.indexOf(',');
+                if (commaIdx === -1) return false;
+                const header = dataUrl.slice(0, commaIdx);
+                const rawData = dataUrl.slice(commaIdx + 1);
+
+                // Determine MIME type
+                let mimeType = 'application/octet-stream';
+                const mimeMatch = header.match(/^data:([^;,]+)/);
+                if (mimeMatch) mimeType = mimeMatch[1];
+
+                // Decode data
+                let bytes;
+                if (header.includes(';base64')) {
+                    const binStr = atob(rawData);
+                    bytes = new Uint8Array(binStr.length);
+                    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+                } else {
+                    const decoded = decodeURIComponent(rawData);
+                    bytes = new Uint8Array(new TextEncoder().encode(decoded));
+                }
+
+                // Create Blob URL and open
+                const blob = new Blob([bytes], { type: mimeType });
+                const blobUrl = URL.createObjectURL(blob);
+                window.open(blobUrl, '_blank');
+
+                // Clean up blob URL after a delay
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                return true;
+            } catch (e) {
+                console.error('Failed to open data: URL as blob:', e);
+                return false;
+            }
+        }
+
         document.addEventListener('click', (e) => {
             const target = e.target;
+
+            // Handle data: URL links (convert to blob to bypass browser block)
+            if (target.classList.contains('data-url-link')) {
+                e.preventDefault();
+                const href = target.getAttribute('href');
+                if (href && href.startsWith('data:')) {
+                    openDataUrlInNewTab(href);
+                }
+                return;
+            }
+
             if (target.classList.contains('view-details-btn')) {
                 const method = target.getAttribute('data-method');
                 const path = target.getAttribute('data-path');

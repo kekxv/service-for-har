@@ -74,7 +74,12 @@ export async function processSingleHarFile(
             let urlPath: string;
             try {
                 const urlObject = new URL(entry.request.url, 'http://dummy.base');
-                urlPath = urlObject.pathname;
+                // Preserve data: and javascript: URLs as-is; pathname strips the scheme
+                if (urlObject.protocol === 'data:' || urlObject.protocol === 'javascript:') {
+                    urlPath = entry.request.url;
+                } else {
+                    urlPath = urlObject.pathname;
+                }
             } catch {
                 console.warn(`[WARN] Skipping entry with malformed URL: ${entry.request.url} in ${harFilePath}`);
                 continue;
