@@ -6,60 +6,9 @@ import { createHash } from 'crypto';
 import { tmpdir } from 'os';
 import { rimraf } from 'rimraf';
 
-// HAR 类型定义
-interface HarHeader {
-    name: string;
-    value: string;
-}
+import type { HarHeader, HarPostData, HarContent, HarResponse, HarRequest, HarEntry, HarLog, HarFile } from './types/har.types.js';
 
-interface HarPostData {
-    mimeType: string;
-    text?: string;
-    params?: Array<{ name: string; value: string }>;
-    encoding?: 'base64' | string;
-}
-
-interface HarContent {
-    text?: string;
-    encoding?: 'base64' | string;
-    mimeType: string;
-    size?: number;
-}
-
-interface HarResponse {
-    status: number;
-    statusText: string;
-    headers: HarHeader[];
-    content: HarContent;
-}
-
-interface HarRequest {
-    method: string;
-    url: string;
-    headers: HarHeader[];
-    postData?: HarPostData;
-}
-
-interface HarEntry {
-    startedDateTime: string;
-    time: number;
-    request: HarRequest;
-    response: HarResponse;
-    cache: {};
-    timings: {};
-}
-
-interface HarLog {
-    version: string;
-    creator: { name: string; version: string };
-    entries: HarEntry[];
-}
-
-interface HarFile {
-    log: HarLog;
-}
-
-// SAZ 文件结构
+// SAZ 文件结构（本地类型，不导出）
 interface SazFileData {
     position: number;
     raw: {
