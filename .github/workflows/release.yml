@@ -6,10 +6,11 @@ on:
       - main
     paths:
       - 'package.json'
+  workflow_dispatch:
 
 jobs:
   release:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -34,44 +35,61 @@ jobs:
       - name: Build project
         run: npm run build
 
-      - name: Check version and tag
-        id: version
+      - name: Check npm version
+        id: npm_version
         run: |
           VERSION=$(jq -r .version package.json)
-          TAG_NAME="v$VERSION"
+          PACKAGE=$(jq -r .name package.json)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
 
-          if git tag -l "$TAG_NAME" | grep -q "$TAG_NAME"; then
-            echo "Tag $TAG_NAME already exists, skipping release."
+          error_file="$RUNNER_TEMP/npm-view-error.log"
+          if npm view "$PACKAGE@$VERSION" version --json >/dev/null 2>"$error_file"; then
+            echo "$PACKAGE@$VERSION already exists on npm; skipping publish."
             echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tag $TAG_NAME not found, proceeding with release."
+          elif grep -q 'E404' "$error_file"; then
+            echo "$PACKAGE@$VERSION is missing from npm; it will be published."
             echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            cat "$error_file"
+            exit 1
           fi
 
-      - name: Create and push tag
-        if: steps.version.outputs.exists == 'false'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag ${{ steps.version.outputs.tag_name }}
-          git push origin ${{ steps.version.outputs.tag_name }}
-
       - name: Publish to npm
-        if: steps.version.outputs.exists == 'false'
+        if: steps.npm_version.outputs.exists == 'false'
         run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      - name: Check Git tag
+        id: git_tag
+        run: |
+          TAG_NAME="v${{ steps.npm_version.outputs.version }}"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG_NAME" >/dev/null; then
+            echo "Tag $TAG_NAME already exists."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag $TAG_NAME is missing and will be created."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create and push tag
+        if: steps.git_tag.outputs.exists == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "${{ steps.git_tag.outputs.tag_name }}"
+          git push origin "${{ steps.git_tag.outputs.tag_name }}"
+
       - name: Create GitHub Release
-        if: steps.version.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag_name }}
-          name: Release ${{ steps.version.outputs.tag_name }}
+          tag_name: ${{ steps.git_tag.outputs.tag_name }}
+          name: Release ${{ steps.git_tag.outputs.tag_name }}
           body_path: README.md
           draft: false
           prerelease: false
+          update_existing: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
