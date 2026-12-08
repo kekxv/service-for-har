@@ -16,6 +16,14 @@ import { handleUpload, handleDelete, handleReload, handleReset } from './handler
 
 // 常量：带 body 的 HTTP 方法
 const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MAX_REPLAY_BODY_SIZE = 100 * 1024 * 1024;
+
+class RequestBodyTooLargeError extends Error {
+    constructor() {
+        super(`Request body exceeds ${MAX_REPLAY_BODY_SIZE} bytes.`);
+        this.name = 'RequestBodyTooLargeError';
+    }
+}
 
 export class HarReplayServer {
     private port: number;
@@ -214,7 +222,7 @@ export class HarReplayServer {
 
             if (priorityMatch) {
                 console.log(chalk.green('[MATCH] Found a priority match.'));
-                this.sendResponse(res, priorityMatch);
+                this.sendResponse(res, priorityMatch, req);
                 return;
             }
 
@@ -223,8 +231,13 @@ export class HarReplayServer {
             const fallbackEntry = entries[currentIndex];
             console.log(`[MATCH] No priority match. Using fallback cycle: serving response ${chalk.yellow(currentIndex + 1)} of ${entries.length}`);
             replayState.currentIndex = (currentIndex + 1) % entries.length;
-            this.sendResponse(res, fallbackEntry);
+            this.sendResponse(res, fallbackEntry, req);
         } catch (error) {
+            if (error instanceof RequestBodyTooLargeError) {
+                if (!res.headersSent) res.writeHead(413);
+                if (!res.writableEnded) res.end('Payload Too Large');
+                return;
+            }
             console.error(chalk.red('[FATAL REPLAY ERROR]'), error);
             if (!res.headersSent) res.writeHead(500);
             if (!res.writableEnded) res.end('Internal Server Error');
@@ -236,20 +249,35 @@ export class HarReplayServer {
      *
      * Bug fix (#4): statusText 可能为 undefined，使用 || '' 避免 crash
      */
-    private sendResponse(res: ServerResponse, entry: HarEntry | null | undefined): void {
+    private sendResponse(res: ServerResponse, entry: HarEntry | null | undefined, req: IncomingMessage): void {
         if (!entry?.response) {
             if (!res.headersSent) res.writeHead(500);
             if (!res.writableEnded) res.end('Internal Server Error: Malformed HAR entry data.');
             return;
         }
         const { response } = entry;
+        let status = response.status;
+        let statusText = response.statusText || '';
+        const savedBody = response.content?.text;
+        if (status === 304 && savedBody && req.method?.toUpperCase() === 'GET') {
+            if (this.requestMatchesResponseValidators(req, response.headers)) {
+                statusText = response.statusText || 'Not Modified';
+            } else {
+                status = 200;
+                statusText = 'OK';
+            }
+        }
         const headers: http.OutgoingHttpHeaders = {};
         response.headers
             .filter(h => !['content-encoding', 'transfer-encoding', 'connection', 'content-length'].includes(h.name.toLowerCase()))
             .forEach(h => { headers[h.name] = h.value; });
 
+        if (status === 200 && !Object.keys(headers).some(name => name.toLowerCase() === 'content-type') && response.content?.mimeType) {
+            headers['Content-Type'] = response.content.mimeType;
+        }
+
         // Bug fix (#4): statusText fallback to empty string
-        res.writeHead(response.status, response.statusText || '', headers);
+        res.writeHead(status, statusText, headers);
 
         if (response.content?.text) {
             const body = response.content.encoding === 'base64'
@@ -261,11 +289,56 @@ export class HarReplayServer {
         }
     }
 
-    private readRequestBody(req: IncomingMessage): Promise<string> {
+    private requestMatchesResponseValidators(req: IncomingMessage, headers: HarEntry['response']['headers']): boolean {
+        const responseHeader = (name: string) => headers.find(header => header.name.toLowerCase() === name)?.value;
+        const ifNoneMatch = req.headers['if-none-match'];
+        const etag = responseHeader('etag');
+        if (ifNoneMatch !== undefined) {
+            const candidates = (Array.isArray(ifNoneMatch) ? ifNoneMatch.join(',') : ifNoneMatch).split(',').map(value => value.trim());
+            if (candidates.includes('*')) return true;
+            if (!etag) return false;
+            const weak = (value: string) => value.replace(/^W\//i, '');
+            return candidates.some(candidate => weak(candidate) === weak(etag));
+        }
+
+        const ifModifiedSince = req.headers['if-modified-since'];
+        const lastModified = responseHeader('last-modified');
+        if (ifModifiedSince && lastModified) {
+            const requestedAt = Date.parse(ifModifiedSince);
+            const modifiedAt = Date.parse(lastModified);
+            return Number.isFinite(requestedAt) && Number.isFinite(modifiedAt) && modifiedAt <= requestedAt;
+        }
+        return false;
+    }
+
+    private readRequestBody(req: IncomingMessage): Promise<Buffer> {
         return new Promise((resolve, reject) => {
-            let body = '';
-            req.on('data', chunk => body += chunk.toString());
-            req.on('end', () => resolve(body));
+            const contentLength = Number(req.headers['content-length']);
+            if (Number.isFinite(contentLength) && contentLength > MAX_REPLAY_BODY_SIZE) {
+                req.resume();
+                reject(new RequestBodyTooLargeError());
+                return;
+            }
+
+            const chunks: Buffer[] = [];
+            let bodySize = 0;
+            let tooLarge = false;
+            req.on('data', chunk => {
+                if (tooLarge) return;
+                const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                bodySize += bytes.length;
+                if (bodySize > MAX_REPLAY_BODY_SIZE) {
+                    tooLarge = true;
+                    chunks.length = 0;
+                    req.resume();
+                    reject(new RequestBodyTooLargeError());
+                    return;
+                }
+                chunks.push(bytes);
+            });
+            req.on('end', () => {
+                if (!tooLarge) resolve(Buffer.concat(chunks, bodySize));
+            });
             req.on('error', err => reject(err));
         });
     }

@@ -96,10 +96,10 @@ export async function handleUpload(
             }
             res.writeHead(500).end('Failed to process uploaded file.');
             return;
-        } finally {
-            res.writeHead(302, { Location: '/_manage' });
-            res.end();
         }
+
+        res.writeHead(302, { Location: '/_manage' });
+        res.end();
     });
 }
 

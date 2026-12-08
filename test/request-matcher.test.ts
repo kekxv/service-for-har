@@ -123,3 +123,21 @@ test('compareBody - mimeType with charset suffix', () => {
     const harPostData: HarPostData = { mimeType: 'application/json; charset=utf-8', text: '{"a":1}' };
     assert.strictEqual(compareBody('{"a":1}', harPostData), true);
 });
+
+test('compareBody - SAZ form params match a non-empty request body', () => {
+    const harPostData: HarPostData = {
+        mimeType: 'application/x-www-form-urlencoded',
+        params: [{ name: 'name', value: 'Jane Doe' }, { name: 'token', value: 'a=b' }]
+    };
+    assert.strictEqual(compareBody('token=a%3Db&name=Jane+Doe', harPostData), true);
+});
+
+test('compareBody - base64 HAR bodies match raw binary request bytes', () => {
+    const body = Buffer.from([0, 255, 65, 128]);
+    const harPostData: HarPostData = {
+        mimeType: 'application/octet-stream',
+        text: body.toString('base64'),
+        encoding: 'base64'
+    };
+    assert.strictEqual(compareBody(body, harPostData), true);
+});

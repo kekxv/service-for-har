@@ -27,7 +27,7 @@ async function createTestHarDir(dir: string, files: Record<string, object>): Pro
     }
 }
 
-function makeRequest(port: number, p: string, method: string = 'GET', body?: string): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
+function makeRequest(port: number, p: string, method: string = 'GET', body?: string | Buffer): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
         const req = http.request(`http://localhost:${port}${p}`, { method }, (res) => {
             let data = '';
@@ -35,7 +35,7 @@ function makeRequest(port: number, p: string, method: string = 'GET', body?: str
             res.on('end', () => resolve({ status: res.statusCode || 0, body: data, headers: res.headers }));
         });
         req.on('error', reject);
-        if (body) req.write(body);
+        if (body !== undefined) req.write(body);
         req.end();
     });
 }
@@ -87,6 +87,51 @@ test('Integration - GET request replay returns HAR response', async (t) => {
     const result = await makeRequest(port, '/api/hello');
     assert.strictEqual(result.status, 200);
     assert.strictEqual(result.body, 'Hello from HAR');
+});
+
+test('Integration - unconditional GET recovers a recorded 304 representation', async (t) => {
+    const dir = await fs.mkdtemp(path.join(tmpdir(), 'cached-replay-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await createTestHarDir(dir, {
+        'cached.har': { log: { entries: [{
+            request: { method: 'GET', url: 'http://example.com/view/index.html', headers: [] },
+            response: {
+                status: 304, statusText: 'Not Modified',
+                headers: [{ name: 'Last-Modified', value: 'Mon, 23 Nov 2026 09:44:40 GMT' }],
+                content: { mimeType: 'text/html', encoding: 'base64', text: Buffer.from('<html>cached</html>').toString('base64') }
+            }
+        }] } }
+    });
+    const { server, port } = await startTestServer([dir], path.join(dir, 'storage'));
+    t.after(() => server.close());
+    const result = await makeRequest(port, '/view/index.html');
+    assert.strictEqual(result.status, 200);
+    assert.strictEqual(result.body, '<html>cached</html>');
+    assert.strictEqual(result.headers['content-type'], 'text/html');
+    assert.strictEqual(result.headers['last-modified'], 'Mon, 23 Nov 2026 09:44:40 GMT');
+
+    const conditional = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        http.get(`http://localhost:${port}/view/index.html`, {
+            headers: { 'If-Modified-Since': 'Mon, 23 Nov 2026 09:44:40 GMT' }
+        }, res => {
+            let body = '';
+            res.on('data', chunk => body += chunk);
+            res.on('end', () => resolve({ status: res.statusCode!, body }));
+        }).on('error', reject);
+    });
+    assert.strictEqual(conditional.status, 304);
+    assert.strictEqual(conditional.body, '');
+});
+
+test('Integration - 304 without a saved representation remains bodyless', async (t) => {
+    const dir = await fs.mkdtemp(path.join(tmpdir(), 'empty-304-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await createTestHarDir(dir, { 'cached.har': makeHar('GET', 'http://example.com/cached', 304, 'Not Modified') });
+    const { server, port } = await startTestServer([dir], path.join(dir, 'storage'));
+    t.after(() => server.close());
+    const result = await makeRequest(port, '/cached');
+    assert.strictEqual(result.status, 304);
+    assert.strictEqual(result.body, '');
 });
 
 test('Integration - 404 for unmatched path', async (t) => {
@@ -200,6 +245,51 @@ test('Integration - POST request with body matching', async (t) => {
     assert.strictEqual(result.body, '{"id":1}');
 });
 
+test('Integration - binary request bodies match base64 HAR postData without UTF-8 corruption', async (t) => {
+    const dir = await fs.mkdtemp(path.join(tmpdir(), 'binary-body-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const body = Buffer.from([0, 255, 65, 128]);
+    await createTestHarDir(dir, {
+        'binary.har': {
+            log: { entries: [
+                {
+                    request: { method: 'POST', url: 'http://example.com/binary', headers: [], postData: { mimeType: 'application/octet-stream', text: 'fallback' } },
+                    response: { status: 200, statusText: 'OK', headers: [], content: { mimeType: 'text/plain', text: 'fallback' } }
+                },
+                {
+                    request: { method: 'POST', url: 'http://example.com/binary', headers: [], postData: { mimeType: 'application/octet-stream', text: body.toString('base64'), encoding: 'base64' } },
+                    response: { status: 200, statusText: 'OK', headers: [], content: { mimeType: 'text/plain', text: 'binary matched' } }
+                }
+            ] }
+        }
+    });
+    const { server, port } = await startTestServer([dir], path.join(dir, 'storage'));
+    t.after(() => server.close());
+
+    const result = await makeRequest(port, '/binary', 'POST', body);
+    assert.strictEqual(result.body, 'binary matched');
+});
+
+test('Integration - oversized replay request bodies are rejected with 413', async (t) => {
+    const dir = await fs.mkdtemp(path.join(tmpdir(), 'large-body-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await createTestHarDir(dir, { 'large.har': makeHar('POST', 'http://example.com/large', 200, 'OK', 'unused') });
+    const { server, port } = await startTestServer([dir], path.join(dir, 'storage'));
+    t.after(() => server.close());
+
+    const response = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(port, '127.0.0.1', () => {
+            socket.write(`POST /large HTTP/1.1\r\nHost: localhost:${port}\r\nContent-Length: 104857601\r\nConnection: close\r\n\r\n`);
+        });
+        let data = '';
+        socket.setEncoding('utf8');
+        socket.on('data', chunk => data += chunk);
+        socket.on('end', () => resolve(data));
+        socket.on('error', reject);
+    });
+    assert.match(response, /^HTTP\/1\.1 413/);
+});
+
 test('Integration - Upload HAR to storageDir, reload, and replay', async (t) => {
     // Covers: upload → save to storageDir → reload → discover → replay
     // This is the exact bug that was missed before (storageDir was not in sources).
@@ -238,4 +328,34 @@ test('Integration - Upload HAR to storageDir, reload, and replay', async (t) => 
     const result = await makeRequest(port, '/uploaded');
     assert.strictEqual(result.status, 200);
     assert.strictEqual(result.body, 'from upload');
+});
+
+test('Integration - unsupported upload returns one 400 response without redirecting', async (t) => {
+    const storageDir = await fs.mkdtemp(path.join(tmpdir(), 'storage-upload-invalid-'));
+    const { server, port } = await startTestServer([], storageDir);
+    t.after(async () => {
+        await server.close();
+        await fs.rm(storageDir, { recursive: true, force: true });
+    });
+
+    const boundary = '----har-upload-test';
+    const body = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="harfile"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\nnot a HAR file\r\n--${boundary}--\r\n`
+    );
+    const result = await new Promise<{ status: number; location?: string }>((resolve, reject) => {
+        const req = http.request(`http://localhost:${port}/_manage/upload`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': `multipart/form-data; boundary=${boundary}`,
+                'Content-Length': body.length
+            }
+        }, res => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode || 0, location: res.headers.location }));
+        });
+        req.on('error', reject);
+        req.end(body);
+    });
+    assert.strictEqual(result.status, 400);
+    assert.strictEqual(result.location, undefined);
 });

@@ -133,18 +133,11 @@ function parseHttpRequest(requestContent: string, encoding: string = 'utf-8'): H
         // 对于表单数据，使用 params 格式
         if (mimeType === 'application/x-www-form-urlencoded') {
             const bodyString = iconv.decode(bodyBuffer, encoding);
-            const params: Array<{ name: string; value: string }> = [];
-            
-            for (const pair of bodyString.split('&')) {
-                const [key, value] = pair.split('=');
-                params.push({
-                    name: decodeURIComponent(key || ''),
-                    value: decodeURIComponent(value || '')
-                });
-            }
+            const params = Array.from(new URLSearchParams(bodyString), ([name, value]) => ({ name, value }));
             
             postData = {
                 mimeType,
+                text: bodyString,
                 params
             };
         } else {

@@ -74,3 +74,23 @@ test('SAZ Converter - GBK support', async () => {
     
     await fs.rm(testDir, { recursive: true, force: true });
 });
+
+test('SAZ Converter - preserves form request text and correctly parses encoded fields', async () => {
+    const testDir = await fs.mkdtemp(path.join(tmpdir(), 'saz-form-'));
+    const sazPath = path.join(testDir, 'form.saz');
+    const harPath = path.join(testDir, 'form.har');
+    const request = Buffer.from(
+        'POST http://example.com/form HTTP/1.1\r\nHost: example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nname=Jane+Doe&token=a%3Db',
+        'utf-8'
+    );
+    const response = Buffer.from('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nok', 'utf-8');
+    await createMockSaz(sazPath, request, response);
+    await convertSazToHar(sazPath, harPath);
+    const har = JSON.parse(await fs.readFile(harPath, 'utf-8'));
+    assert.strictEqual(har.log.entries[0].request.postData.text, 'name=Jane+Doe&token=a%3Db');
+    assert.deepStrictEqual(har.log.entries[0].request.postData.params, [
+        { name: 'name', value: 'Jane Doe' },
+        { name: 'token', value: 'a=b' }
+    ]);
+    await fs.rm(testDir, { recursive: true, force: true });
+});

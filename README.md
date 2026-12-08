@@ -59,6 +59,10 @@ pnpm start -- [参数]
   指定服务启动的端口号，默认端口为 `3000`。  
   例如：`npx service-for-har --port 8080`
 
+## 回放行为 Replay behavior
+
+HAR 中的 `304 Not Modified` 条目有时会同时保存缓存的页面内容。对于没有发送 `If-Modified-Since` 或 `If-None-Match` 的 GET 请求，服务会把这份已保存内容作为 `200 OK` 返回，避免新客户端收到没有页面内容的 304。验证头与 HAR 中的 `Last-Modified` 或 `ETag` 匹配时，服务仍返回不带响应体的 `304 Not Modified`；HAR 未保存响应内容时也保留原状态码。
+
 ---
 
 ## 目录结构 Directory Structure

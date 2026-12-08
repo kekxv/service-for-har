@@ -58,11 +58,11 @@ export function buildManagementViewModel(opts: ManagementUIOptions): ManagementU
 function renderFileList(fileList: ManagementUIViewModel['files']): string {
     if (fileList.length === 0) return '<li class="empty-state">No HAR files loaded.</li>';
     return fileList.map(file => `
-        <li title="Full Path: ${file.fullPath}">
-            <span class="file-name">${file.basename}</span>
+        <li title="Full Path: ${escapeHtml(file.fullPath)}">
+            <span class="file-name">${escapeHtml(file.basename)}</span>
             ${file.isDeletable
                 ? `<form action="/_manage/delete" method="post" style="display:inline;">
-                       <input type="hidden" name="filename" value="${file.basename}" />
+                       <input type="hidden" name="filename" value="${escapeHtml(file.basename)}" />
                        <button type="submit" class="delete" title="Delete this file">🗑️</button>
                    </form>`
                 : `<span class="readonly" title="This file is from a read-only source.">(Read-only)</span>`
@@ -90,7 +90,7 @@ function renderEndpointList(endpointList: ManagementUIViewModel['endpoints']): s
             <span class="count-badge" title="This endpoint has ${ep.count} possible responses. Currently serving index ${ep.currentIndex}.">
                 ${ep.currentIndex + 1} / ${ep.count}
             </span>
-            <button class="view-details-btn" data-method="${escapeHtml(ep.method)}" data-path="${path}" title="View request details">Details</button>
+            <button class="view-details-btn" data-method="${escapeHtml(ep.method)}" data-path="${escapeHtml(path)}" title="View request details">Details</button>
         </li>`;
     }).join('');
 }

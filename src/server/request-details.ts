@@ -135,16 +135,12 @@ export function renderRequestDetailsPage(
                 const urlObj = new URL(requestData.url, 'http://dummy.base');
                 const pathWithQuery = urlObj.pathname + urlObj.search;
 
-                const requestOptions: RequestInit = {
-                    method: requestData.method,
-                    headers: {},
-                    body: undefined
-                };
+                const requestOptions = { method: requestData.method, headers: {}, body: undefined };
 
                 if (requestData.headers) {
-                    requestData.headers.forEach((header: { name: string; value: string }) => {
+                    requestData.headers.forEach((header) => {
                         if (!['host', 'connection', 'content-length', 'transfer-encoding'].includes(header.name.toLowerCase())) {
-                            (requestOptions.headers as Record<string, string>)[header.name] = header.value;
+                            requestOptions.headers[header.name] = header.value;
                         }
                     });
                 }
@@ -205,7 +201,7 @@ function renderRequestCard(item: RequestDetailItem): string {
                 ` : ''}
             ` : ''}
 
-            <h3>Response Content <span class="content-type-badge">${escapeHtml(item.contentType)}</span></h3>
+            <h3>${item.responseStatus === 304 && item.response.content.text ? 'Recorded Representation Content (unconditional replay serves this saved content as 200)' : 'Response Content'} <span class="content-type-badge">${escapeHtml(item.contentType)}</span></h3>
             ${item.isImage ? `
                 <img src="data:${item.contentType};base64,${item.mediaData}" class="media-content" alt="Response Image" />
             ` : item.isVideo ? `
